@@ -1,92 +1,215 @@
-# 项目三第三组 · MedSAM 分割不确定性与扰动鲁棒性实验
+# 项目三第三组 · MedSAM 分割不确定性与扰动鲁棒性实验分工
 
-本项目比较 MC Dropout、集成 SAM、Logit 熵和多提示投票熵四种像素不确定性估计方法。四种方法使用同一批评测样本，分别在干净、高斯伪影、对比度衰减和模糊四种条件下运行。本轮分工覆盖实验假设、数据、代码、评测、实验图表和复现说明。文献综述和课堂汇报 PPT 后续另行分工。
+以 ETIS-LaribPolypDB 二值息肉分割为本版分工的默认数据方案。实验使用已微调的 MedSAM ViT-B，固定权重，比较 Logit 熵、MC Dropout、集成 SAM 和多提示投票熵。四种方法共用评测样本和基础框提示，分别运行干净图、高斯伪影、对比度衰减和高斯模糊四类条件。各成员在对应分支提交下列文件，其他成员按分支和路径自取。表中路径均相对于项目根目录。
 
-建议先用 **ETIS-LaribPolypDB** 完成二值息肉分割实验，数据集由全组在开工时确认。按课程要求使用已微调的 MedSAM 权重，实验阶段固定权重。E 在开工时确认是否有 3 份可用的独立微调 checkpoint。若缺少权重，由 E 向老师确认集成方案的处理方式，其余模块照常推进。
+## A · 数据划分、预处理与基础提示框
 
-## 1. 成员与交付分支
+**交付分支** `exp/a-data`
 
-仓库建议命名为 `medsam-uncertainty-group3`，默认分支为 `main`。建库后将本文中的 `YOUR-GITHUB-USERNAME` 全部替换为仓库所有者的 GitHub 用户名。若更改仓库名，也同步替换链接和命令中的仓库名。每个分支首次推送后，对应链接即可访问。成员验收时提交 **PR 链接和成果路径**，合并后的成果统一从 `main` 查看。
+**要完成的任务**
 
-| 成员 | 负责模块 | GitHub 交付分支 | 首轮验收人 |
-| --- | --- | --- | --- |
-| A | 数据划分、预处理与基础 bbox | [exp/a-data](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/a-data) | C |
-| B | 在线扰动与伪影区域标记 | [exp/b-perturbations](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/b-perturbations) | I |
-| C | MedSAM 公共推理与 Logit 熵 | [exp/c-logit-baseline](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/c-logit-baseline) | D |
-| D | MC Dropout | [exp/d-mc-dropout](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/d-mc-dropout) | C |
-| E | 集成 SAM 与 checkpoint 来源 | [exp/e-sam-ensemble](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/e-sam-ensemble) | C |
-| F | 多提示投票熵 | [exp/f-prompt-voting](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/f-prompt-voting) | C |
-| G | 分割指标与算力测量 | [exp/g-segmentation-metrics](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/g-segmentation-metrics) | I |
-| H | SegECE、像素 AUROC 与归一化 | [exp/h-uncertainty-metrics](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/h-uncertainty-metrics) | G |
-| I | 联调、正式跑批与结果发布 | [exp/i-experiment-runner](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/i-experiment-runner) | K |
-| J | 案例图与分区域统计 | [exp/j-case-analysis](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/j-case-analysis) | B |
-| K | 实验假设、定量图表与假设校验 | [exp/k-result-analysis](https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3/tree/exp/k-result-analysis) | H |
+- 配对原始图像和像素级真值掩膜，为每张图确定稳定的 `sample_id`。检查缺配、重名、尺寸不一致等问题，固定随机种子并保存 train、val、test 划分。若可获得序列编号，按序列分组划分并记录规则。
+- 读取原图、二值化真值，保留原始尺寸。生成固定的基础 bbox，记录框的来源及原图与模型输入坐标的转换规则。按 MedSAM 输入要求实现 1024×1024 缩放和归一化，保证图像、掩膜和框可以回到同一原图坐标系。
+- 保留少量联调样本的 ID，并记录各划分的样本数与随机种子。正式不确定性评测基于配置指定的 val 或 test 划分。
 
-## 2. 各成员任务与验收
+**交付文件**
 
-以下路径为本项目约定的交付位置。代码放 `src/` 和 `scripts/`，配置放 `configs/`，可提交的小型结果放 `results/`，实验说明放 `docs/`。
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/data/dataset.py` | 图像与真值配对、读取及尺寸检查。样本包含 `sample_id`、原图、二值真值和原始高宽。 |
+| `src/data/preprocess.py` | MedSAM 输入缩放、归一化、基础 bbox 生成及坐标转换。 |
+| `scripts/make_splits.py` | 可用固定种子复现划分并检查重复 ID 的脚本。 |
+| `configs/splits/train.csv`、`configs/splits/val.csv`、`configs/splits/test.csv` | 各划分的 `sample_id`、相对图像路径和相对掩膜路径。有序列信息时加入 `sequence_id`。 |
+| `configs/splits/smoke.csv` | 联调样本 ID 及所属划分。 |
+| `docs/data.md` | 数据目录、划分种子和样本数、bbox 来源与坐标约定、生成索引的命令。 |
 
-| 成员 | 要完成的任务 | 要交付的东西 | 交接与验收 |
-| --- | --- | --- | --- |
-| **A** | 配对图像和真值掩膜，固定随机种子生成 train、val、test 索引。实现预处理、1024×1024 输入和基础 bbox 生成，记录提示框来源与坐标规则。 | `src/data/`、`configs/splits/`、`docs/data.md` | 向 B、C、F、I 提供样本 ID、原图尺寸、图像、真值、bbox 及坐标变换信息。验收时检查划分无重叠，图像、真值与 bbox 对齐，同一配置能复现索引。 |
-| **B** | 在线生成高斯伪影、对比度衰减和模糊。统一扰动参数和随机种子规则，记录高斯伪影的位置与区域。 | `src/perturbations/`、`configs/perturbations.yaml`、`docs/perturbations.md` | 向 I 提供按样本 ID、扰动条件和种子复现同一张图的接口，向 J 提供与原图对齐的伪影区域标记。验收时检查干净与扰动图一一对应，扰动保持图像尺寸与标注坐标。 |
-| **C** | 加载固定的 MedSAM 权重，封装公共前向推理与尺寸恢复流程。实现单次推理的 Logit 熵基线。 | `src/inference/common.py`、`src/inference/logit_entropy.py`、`docs/inference-interface.md` | 向 D、E、F 提供模型加载和推理接口，向 H、I 提供标准输出。验收时用同一小样本确认预测掩膜、概率图和不确定性图均与原图同尺寸。 |
-| **D** | 在推理期间启用 Dropout，按指导书配置采样，记录插入位置、Dropout 率、采样次数、种子和采用的不确定性统计量。 | `src/inference/mc_dropout.py`、`configs/mc_dropout.yaml`、`docs/mc-dropout.md` | 按 C 的接口向 I 提供方法入口。验收时检查随机采样确有变化，固定种子可以复现输出，记录的方法配置与实际运行一致。 |
-| **E** | 确认 3 份独立微调的 checkpoint，记录来源和获取方式。实现集成概率均值和像素方差。 | `src/inference/sam_ensemble.py`、`configs/sam_ensemble.yaml`、`docs/checkpoints.md` | 按 C 的接口向 I 提供方法入口，向 G 说明实际模型加载方式及计入测量的资源。验收时检查模型来源、加载配置和输出可追溯。若权重缺失，在 Issue 中登记缺项与实验影响。 |
-| **F** | 以 A 提供的基础 bbox 为起点，生成多组扰动提示，计算像素前景投票比例和投票熵，记录扰动幅度和种子。 | `src/inference/prompt_voting.py`、`configs/prompt_voting.yaml`、`docs/prompt-voting.md` | 按 C 的接口向 H、I 交付输出并说明概率图的定义。验收时检查提示框有效、采样可复现，且相同像素上的一致投票对应零投票熵。 |
-| **G** | 实现 Dice、IoU、HD95。统一单图推理时间、峰值显存的测量范围，记录设备、预热、计时与显存统计口径。 | `src/evaluation/segmentation.py`、`src/evaluation/benchmark.py`、`docs/benchmark.md` | 向 I 提供可批量调用的接口。验收时核对空掩膜等边界情况、指标单位，以及四种方法的算力统计使用同一口径。 |
-| **H** | 实现 SegECE、像素 AUROC 和不确定性归一化。确定 SegECE 的置信度定义、分箱、像素统计范围，以及 AUROC 只有单类像素时的记录方式。 | `src/evaluation/uncertainty.py`、`configs/metrics.yaml`、`docs/metrics.md` | 向 C–F 说明概率与风险分数的字段要求，向 I 交付统一评测接口。验收时检查 SegECE 使用约定的预测置信度，AUROC 用不确定性分数识别错分像素，缺失值与有效分数可区分。 |
-| **I** | 整合 A–H 的模块，用少量样本验通四种方法和四类输入。统一正式跑批，保留逐样本结果、汇总表、配置和运行版本。 | `scripts/run_experiment.py`、`configs/experiment.yaml`、`results/metrics/per_sample.csv`、`results/metrics/summary.csv`、`docs/reproduce.md`、`docs/run-record.md` | 向 J 提供预测产物位置及索引，向 K 提供统一指标表。验收时核对预期的 16 组方法与条件组合、样本 ID 配对、失败项和复现命令。缺失组合记录实际原因。 |
-| **J** | 按失败模式选取典型案例，对照原图、真值、预测掩膜和四种热力图。比较同一样本扰动前后的变化，统计病灶边界、伪影区与背景的均值和分位数。 | `scripts/plot_cases.py`、`results/cases/`、`docs/case-analysis.md` | 使用 I 的统一预测和 B 的伪影区域标记。验收时检查图中标注样本 ID、方法和条件，记录选样依据并统一可比图的色标。 |
-| **K** | 正式实验前确认可检验的假设与判定指标。基于 I 的结果制作方法对比、扰动前后变化和算力开销图表，逐条核对假设。 | `docs/hypotheses.md`、`docs/hypothesis-check.md`、`scripts/plot_summary.py`、`results/summary/` | 前置假设先开 PR，正式实验后再提交图表和校验结论。验收时核对表图与原始汇总表一致，写清指标方向、变化计算方式和每条结论的证据。 |
+## B · 在线扰动与伪影区域标记
 
-## 3. 联调顺序与数据约定
+**交付分支** `exp/b-perturbations`
 
-1. **开工。** A 先给出几个可用于联调的样本和固定 bbox。C 先给出公共接口和 Logit 熵基线。E 并行确认集成权重，K 在正式跑批前提交假设和判定规则。
-2. **单模块验收。** B、D–H 按约定交接口和样例。C–F 每种方法统一接收图像和基础 bbox，输出原图尺寸的 `pred_mask`、`prob_map`、`uncertainty_map`。各方法的概率图含义由方法负责人写清，由 H 确认如何转换为 SegECE 所需置信度。F 在自己的模块内生成多组提示。
-3. **小样本联调。** I 用同一批样本跑通方法与扰动组合。确保同一个 `sample_id` 在不同条件下可配对，四种方法在同一扰动条件下读到同一张图。I 负责定位失败步骤，各模块负责人修复自己的代码。
-4. **正式跑批。** I 使用验收通过的提交统一生成结果，记录提交号、数据划分、checkpoint 标识、随机种子、软硬件环境、参数与失败项。逐样本表至少包含 `sample_id`、`split`、`method`、`condition`、`severity`、`dice`、`iou`、`hd95`、`segece`、`pixel_auroc`、`time_ms`、`peak_memory_mb` 和 `status`。汇总表注明有效样本量与指标汇总口径，额外强度档位按实验计划加入。
-5. **结果验收。** J 以 I 的预测产物制图，K 以同一次运行的指标表做定量分析。I 在 `docs/reproduce.md` 记录真实的安装、权重配置、运行和出图命令，并在本 README 增加复现入口链接。
+**要完成的任务**
 
-原始数据集、模型权重、完整预测缓存和环境密钥存放在仓库外。仓库内提交获取说明、版本或校验信息，以及允许共享的小型结果。开始跑批前，在 `.gitignore` 中加入本地数据、权重和运行缓存目录。`results/` 保留可评审的实验成果。
+- 在原图上在线生成三个扰动版本，再走与干净图相同的预处理。默认中档参数采用高斯伪影 σ=15、对比度线性压缩系数 0.5 和偏移 20、高斯模糊 σ=3 且核大小为 7×7。干净条件直接使用原图。
+- 用实验种子、样本 ID、扰动类型和强度确定随机落点。同一输入条件跨方法复用同一扰动。输出图像保持原始尺寸，真值和基础框沿用干净样本。
+- 为高斯伪影输出与原图同尺寸的区域掩膜。明确高斯斑块的位置、幅度、区域边界定义与像素值裁剪规则。轻、重档按实际实验计划配置。
 
-## 4. 建立 GitHub 仓库并邀请成员
+**交付文件**
 
-### 仓库管理员操作
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/perturbations/corruptions.py` | 干净条件及三种扰动的统一入口，返回扰动图和可用的伪影区域掩膜。 |
+| `configs/perturbations.yaml` | 扰动 ID、启用档位、参数、随机种子及伪影区域定义。 |
+| `docs/perturbations.md` | 扰动施加顺序、灰度或通道处理、范围裁剪、随机落点及区域掩膜说明。 |
 
-1. 打开 [GitHub 新建仓库](https://github.com/new)。选择自己的账号作为 Owner，仓库名填写 `medsam-uncertainty-group3`。建议选 **Private**，开启 **Add README**，可同时选择 Python `.gitignore`，然后创建仓库。确认默认分支为 `main`。 [GitHub 建库文档](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository)
-2. 编辑 GitHub 上的 `README.md`，粘贴本文，替换仓库所有者和仓库名，提交到 `main` 作为初始版本。
-3. 在仓库打开 **Settings → Collaborators → Add people**，按 GitHub 用户名邀请其余成员。成员接受邀请后即可访问并推送自己的分支。 [GitHub 邀请协作者文档](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/inviting-collaborators-to-a-personal-repository)
-4. 把仓库首页链接、成员代号和分支表发到小组群。建议在 **Issues** 为 A–K 各建一个任务并指派负责人，由管理员或指定合并人合并通过评审的 PR。若套餐支持，可为 `main` 开启分支保护并要求 PR 审核。 [GitHub 分支保护文档](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+## C · MedSAM 公共推理与 Logit 熵
 
-### 小组成员操作
+**交付分支** `exp/c-logit-baseline`
 
-接受邀请后，首次把仓库克隆到电脑。下面以 A 为例，其余成员使用表中的分支名。将 `YOUR-GITHUB-USERNAME` 换成仓库所有者用户名，HTTPS 登录时按 Git 提示完成 GitHub 认证。
+**要完成的任务**
 
-```powershell
-git clone https://github.com/YOUR-GITHUB-USERNAME/medsam-uncertainty-group3.git
-cd medsam-uncertainty-group3
-git switch main
-git pull --ff-only origin main
-git switch -c exp/a-data
-```
+- 封装单模型权重加载、图像编码、bbox 提示推理及掩膜 logit 尺寸恢复。基础模型使用评估模式，默认输出采用统一的前景判定阈值。
+- 实现 Logit 熵基线。对每个样本运行一次前向，将掩膜 logit 恢复至原尺寸，经 sigmoid 得到前景概率，再计算逐像素二元熵。
+- 固定四种方法的输出字段。每个样本都输出与原图同尺寸的 `pred_mask`、`prob_map` 和 `uncertainty_map`，约定二值掩膜编码、浮点类型、概率范围和输出对齐方式。
 
-完成修改后，检查状态并提交自己的成果。以下路径对应 A 的交付物。
+**交付文件**
 
-```powershell
-git status --short
-git add -- src/data/ configs/splits/ docs/data.md
-git diff --cached --stat
-git commit -m "A: 完成数据划分、预处理与基础提示框"
-git push -u origin exp/a-data
-```
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/inference/common.py` | MedSAM 加载、图像编码、框提示推理、尺寸恢复及通用输出结构。 |
+| `src/inference/logit_entropy.py` | 单次前向的概率图、预测掩膜和二元熵计算。 |
+| `configs/logit_entropy.yaml` | 基线 checkpoint 标识、路径参数、预测阈值与方法 ID。 |
+| `docs/inference-interface.md` | 输入字段、bbox 坐标、输出字段、概率含义与小样本调用示例。 |
 
-GitHub 页面点击 **Compare & pull request**，确认 **base 为 `main`**，**compare 为自己的交付分支**。标题示例为 `[A] 数据划分与预处理`。PR 正文列明交付路径、运行与验证方法、验证结果、后续需要接入的人。有对应 Issue 时可在最终交付 PR 写 `Closes #编号`。按分工表请同学评审，修改后继续推送同一分支，PR 会自动更新。 [GitHub 创建 PR 文档](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request)
+## D · MC Dropout
 
-如果接手的是已有远端分支，先执行 `git fetch origin`，再用 `git switch --track origin/exp/a-data` 建立本地跟踪分支。若自己已有该本地分支，直接 `git switch exp/a-data`。若一个任务分阶段交付且前一阶段已合并，下一阶段从最新 `main` 开分支，可沿用成员前缀并加上阶段后缀，例如 K 的 `exp/k-result-analysis-final`。把后续 PR 链接补到对应 Issue。
+**交付分支** `exp/d-mc-dropout`
 
-### 提交与合并约定
+**要完成的任务**
 
-- `main` 保存已评审成果。平时在自己的分支提交，跨成员文件先和负责人约定修改范围。公共推理接口由 C 维护，评测与跑批接口分别由 G、H、I 维护。
-- 每个 PR 聚焦一项可验收的改动。评审人按上表验证输入输出和运行说明，通过后由管理员或指定合并人合并。其他成员通过更新 `main` 获取已验收的依赖。
-- 任务卡贴上 PR 链接、成果路径和复现命令。遇到权重缺失、接口变更或正式跑批失败时，在对应 Issue 写明影响和待解决事项，方便下游成员继续工作。
+- 在已确定的图像编码器或掩膜解码器位置启用 Dropout，记录具体层名。固定原有模型权重，仅让需要采样的 Dropout 层在推理期间随机运行。
+- 对同一图像和基础 bbox 进行 10 次随机推理，Dropout 率设为 0.1。将每次前景概率对齐到原图后，用平均概率生成预测掩膜。本版约定使用逐像素概率方差作为不确定性分数。
+- 检查同一次运行内的预测确有采样差异，并记录固定种子下的复现方式。方法入口执行完整采样，便于统一计量整张图的耗时。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/inference/mc_dropout.py` | Dropout 启用、重复采样、均值掩膜及方差图计算，返回公共输出字段。 |
+| `configs/mc_dropout.yaml` | 层位置、Dropout 率、采样次数、种子、预测阈值及不确定性统计量。 |
+| `docs/mc-dropout.md` | 实际修改的层、随机状态管理、概率方差定义和复现检查结果。 |
+
+## E · 集成 SAM
+
+**交付分支** `exp/e-sam-ensemble`
+
+**要完成的任务**
+
+- 核验 3 份已独立微调的 MedSAM ViT-B checkpoint，记录标识、获取途径及可核实的独立微调信息。若权重未齐，先记录缺项与实验影响。
+- 使用同一图像和基础 bbox 对三个模型分别推理。将三张前景概率图对齐到原尺寸，以平均概率生成预测掩膜，以逐像素概率方差生成不确定性图。
+- 记录正式实验采用的模型加载与执行方式，便于解释峰值显存和推理耗时。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/inference/sam_ensemble.py` | 三模型权重加载、逐模型推理、概率均值及方差汇总，返回公共输出字段。 |
+| `configs/sam_ensemble.yaml` | 3 个 checkpoint 的标识和路径参数、加载方式与预测阈值。 |
+| `docs/checkpoints.md` | 权重来源、获取方式、独立微调信息、已核实的模型版本及缺失项。 |
+
+## F · 多提示投票熵
+
+**交付分支** `exp/f-prompt-voting`
+
+**要完成的任务**
+
+- 以基础 bbox 为中心生成 10 组抖动框。采用中心偏移 ±16 像素、尺寸变化 ±8% 的指导参数，在文档中写明像素偏移使用的坐标系，再将生成后的框裁剪到有效图像范围。
+- 对每组提示执行分割并生成二值掩膜，统计每个像素被判为前景的比例。以前景票数过半生成预测掩膜，平票按配置处理。以前景投票比例作为 `prob_map` 并计算二元投票熵。
+- 固定提示采样种子，验证所有提示框有效。检查全票前景或全票背景对应零投票熵。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/inference/prompt_voting.py` | 抖动框采样、提示推理、像素投票和投票熵计算，返回公共输出字段。 |
+| `configs/prompt_voting.yaml` | 提示数量、中心与尺寸扰动幅度、坐标系、种子、单次掩膜阈值与平票规则。 |
+| `docs/prompt-voting.md` | 抖动框示例、坐标转换、投票概率定义和平票处理说明。 |
+
+## G · 分割指标与算力测量
+
+**交付分支** `exp/g-segmentation-metrics`
+
+**要完成的任务**
+
+- 在原图坐标系下计算逐样本 Dice、IoU、HD95。写清二值标签定义、HD95 的距离单位和空掩膜处理方法。对 ETIS 图像以像素为距离单位。
+- 封装每张图的推理耗时和峰值显存统计。统一预热、GPU 同步、峰值重置以及是否计入预处理、后处理和权重加载的规则。重复推理方法的测量覆盖该方法对一张图的完整执行。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/evaluation/segmentation.py` | Dice、IoU、HD95 的逐样本计算函数和空掩膜处理。 |
+| `src/evaluation/benchmark.py` | 可包裹四种推理方法的计时与峰值显存测量函数，输出 `time_ms` 和 `peak_memory_mb`。 |
+| `docs/benchmark.md` | 分割指标定义与单位、空掩膜规则、预热和 GPU 同步方式、计时起止范围与测量设备。 |
+
+## H · SegECE、像素 AUROC 与风险归一化
+
+**交付分支** `exp/h-uncertainty-metrics`
+
+**要完成的任务**
+
+- 实现 SegECE。根据 `prob_map` 和最终预测标签取预测类别的置信度，使用 10 个等宽区间，按各箱像素数加权汇总箱内准确率与平均置信度的绝对差。
+- 实现像素 AUROC。将预测掩膜与真值不一致的像素作为正类，按不确定性分数排序。对缺少正类或负类的统计单元记录缺失及原因。
+- 为热力图和风险分数统计实现统一范围的转换，记录每种方法的公式、参数及常量图的处理方式。正式跑批固定像素范围和汇总口径，保留缺失值与有效数。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `src/evaluation/uncertainty.py` | SegECE、像素 AUROC 和不确定性图归一化计算。 |
+| `configs/metrics.yaml` | 分箱数、像素统计范围、归一化设置及汇总规则。 |
+| `docs/metrics.md` | 四种方法的置信度来源、风险分数方向、缺失值条件和汇总口径。 |
+
+## I · 统一联调、正式跑批与复现记录
+
+**交付分支** `exp/i-experiment-runner`
+
+**要完成的任务**
+
+- 接入数据、扰动、四种推理方法和两组评测模块。先用 `smoke.csv` 联调，再按正式配置运行 4 种方法 × 4 种条件。可选强度档单独记录。
+- 同一样本在所有方法和条件下沿用同一 `sample_id`，对应的预测使用同一真值及基础 bbox。正式结果表记录有效样本数、失败项和原因。
+- 按方法、条件、强度和样本 ID 为预测产物建立索引。产物可保存在实验输出目录，分支上提供路径、格式及生成命令。记录提交版本、实际配置、checkpoint 标识、种子、硬件和依赖版本。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `scripts/run_experiment.py` | 小样本联调与正式跑批入口，支持按方法、条件和数据划分执行。 |
+| `configs/experiment.yaml` | 划分文件、方法列表、条件与档位、总种子、设备与输出目录。 |
+| `results/metrics/per_sample.csv` | 每行一个样本、方法和条件组合，含 `sample_id`、`split`、`method`、`condition`、`severity`、`dice`、`iou`、`hd95`、`segece`、`pixel_auroc`、`time_ms`、`peak_memory_mb`、`status` 和 `error_reason`。 |
+| `results/metrics/summary.csv` | 按方法、条件和强度汇总各指标，记录有效样本数与缺失数。 |
+| `results/metrics/prediction_index.csv` | 按 `sample_id`、方法、条件及强度索引预测掩膜、概率图、不确定性图和可用的伪影区域掩膜，注明可用于加载的路径。 |
+| `docs/run-record.md` | 运行版本、数据划分、权重标识、软硬件信息、运行参数及未完成组合。 |
+| `docs/reproduce.md` | 环境准备、数据和权重配置、小样本运行、正式运行及结果生成的实际命令。 |
+
+## J · 案例可视化与分区域统计
+
+**交付分支** `exp/j-case-analysis`
+
+**要完成的任务**
+
+- 从统一评测结果中挑选低 Dice、边界模糊、高斯伪影和低对比度案例，记录选择理由与对应样本 ID。
+- 对同一样本配对绘制干净与扰动结果，展示输入图、真值、四种方法的预测掩膜与风险热力图。可比热力图使用统一色标，图中标注方法与条件。
+- 根据真值定义病灶边界和背景区域，根据在线扰动的区域掩膜定位高斯伪影。记录区域定义及重叠处理，统计各方法的像素数、均值及分位数。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `scripts/plot_cases.py` | 读取预测索引和案例清单，生成案例对照图与区域统计。 |
+| `results/cases/case_selection.csv` | 选中样本 ID、失败模式、对照条件及选择理由。 |
+| `results/cases/paired_heatmaps.png` | 干净与扰动的原图、真值、预测掩膜及四种方法热力图对照。 |
+| `results/cases/region_uncertainty.csv` | 按样本、方法、条件和区域记录像素数、均值、P25、P50、P75。 |
+| `results/cases/region_uncertainty_boxplot.png` | 病灶边界、伪影区及背景的不确定性分布图。 |
+| `docs/case-analysis.md` | 区域定义、图表解读及错分像素与高风险区域的对应现象。 |
+
+## K · 实验假设、定量图表与假设校验
+
+**交付分支** `exp/k-result-analysis`
+
+**要完成的任务**
+
+- 正式评测前写出可验证的假设。每条写清编号、比较的方法、扰动条件、主指标、预期方向和判定规则，覆盖错分预警、概率校准和算力开销。
+- 使用同一轮正式评测结果绘制分割、校准、错分预警及算力图表。对同一方法使用干净条件作为参照，计算每种扰动下指标的变化。写清 Dice、IoU、像素 AUROC 的下降，以及 HD95、SegECE 的上升分别如何解释。若运行了多档强度，再绘制强度变化趋势。
+- 逐条核对实验假设，注明所用表格、指标数值及数据版本，并对证据不足的假设记录原因。
+
+**交付文件**
+
+| 路径 | 文件内容 |
+| --- | --- |
+| `docs/hypotheses.md` | 正式跑批前提交，包含假设编号、比较条件、预期方向和判定规则。 |
+| `scripts/plot_summary.py` | 读取统一汇总表，生成扰动变化表、方法对比图与算力对比图。 |
+| `results/summary/method_comparison.png` | 四方法在四类条件下的 Dice、SegECE 和像素 AUROC 对比。 |
+| `results/summary/robustness_delta.csv` | 各方法在扰动条件相对干净条件的指标变化，保留两组原值和变化量。 |
+| `results/summary/robustness_trends.png` | 扰动前后指标变化图。启用多档强度时加入强度趋势。 |
+| `results/summary/compute_comparison.png` | 四种方法的单图推理时间和峰值显存对比。 |
+| `docs/hypothesis-check.md` | 逐条列出假设、实际观察、支持情况及对应的表格或图。 |
