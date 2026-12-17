@@ -1,0 +1,4 @@
+sample_id,image_path,mask_path,split
+etis-049,images/49.png,masks/49.png,test
+etis-147,images/147.png,masks/147.png,test
+etis-022,images/22.png,masks/22.png,test
