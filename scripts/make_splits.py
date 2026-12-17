@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.data.dataset import MANIFEST_COLUMNS, discover_pairs, load_sample
+from src.data.dataset import DEFAULT_ROOT, MANIFEST_COLUMNS, discover_pairs, load_sample
 
 
 def attach_sequences(records, path):
@@ -50,7 +50,7 @@ def split_records(records, seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--images", default="images")
     parser.add_argument("--masks", default="masks")
     parser.add_argument("--seed", type=int, default=42)

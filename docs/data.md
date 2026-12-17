@@ -1,22 +1,29 @@
 # A · ETIS 数据与基础提示框
 
-## 使用现有划分
+## 首次使用
 
-下载 [ETIS-LaribPolypDB 的 PNG 版本](https://www.kaggle.com/datasets/nguyenvoquocduong/etis-laribpolypdb)，解压到仓库旁的 `etis-data`。原始数据留在本地。以下命令都从仓库根目录运行。
+从仓库根目录运行以下命令。已验证 Python 3.9.13、NumPy 1.24.3 和 Pillow 9.2.0，数据准备只需 CPU。
+
+```bash
+python -m pip install "numpy>=1.24" "Pillow>=9.1"
+python scripts/download_data.py
+```
+
+脚本从 [Kaggle 的 ETIS PNG 数据集](https://www.kaggle.com/datasets/nguyenvoquocduong/etis-laribpolypdb) 下载约 177 MiB 的 ZIP，校验 SHA-256 后在临时目录解压。确认 392 个 PNG 内容一致、196 对样本可读、每对尺寸一致且真值非空后，才安装到仓库内的默认目录。看到 `Verified 196 pairs` 即可使用现有划分，无需重新生成 CSV。
 
 ```text
-../etis-data/
+data/ETIS-LaribPolypDB/
 ├── images/1.png … 196.png
 └── masks/1.png  … 196.png
 ```
 
-本次下载的 ZIP 的 SHA-256 为 `05c4483010f29fd7d16a83e26612e600266596cf6bc0606779dd64d2bf72e9e4`。验证环境为 Python 3.9.13、NumPy 1.24.3、Pillow 9.2.0。数据模块可在 CPU 上运行。
+- 再次运行会离线检查已有文件。遇到内容不匹配，脚本会停止并保留原目录。可用 `--root` 指向新的空目录，读取时也要指定该路径。
+- 若下载受阻，可从上方 Kaggle 页面手动下载 ZIP 到仓库外，执行 `python scripts/download_data.py --archive ../etis-source.zip`。只接受项目验证过的 ZIP，SHA-256 为 `05c4483010f29fd7d16a83e26612e600266596cf6bc0606779dd64d2bf72e9e4`。校验不通过时请核对版本及下载是否完整。
+- 原始数据留在本地，Git 忽略仓库根目录下的 `data/`。请遵守[原发布方的使用要求](https://polyp.grand-challenge.org/ETISLarib/)，仅限研究和教学，实验报告引用 Silva 等人的论文 *Towards embedded detection of polyps in WCE images for early diagnosis of colorectal cancer* (2014)。请勿将图像、掩膜或压缩包推送至公开仓库。
 
-```bash
-python -m pip install "numpy>=1.24" "Pillow>=9.1"
-```
+## 使用现有划分
 
-直接读取 `configs/splits` 下的清单。路径相对于数据根目录，换机器只需更改根目录。数字文件名去掉前导零和可选的 p 前缀，如 `1.png` 对应 `etis-001`。每行保存 sample_id、image_path、mask_path，联调清单另有 split 列。
+直接读取 `configs/splits` 下的清单。路径相对于数据根目录，使用默认目录时无需指定路径。自定义目录仍可用 `ETISDataset("../etis-data", "configs/splits/smoke.csv")` 并给划分脚本传入 `--root ../etis-data`。数字文件名去掉前导零和可选的 p 前缀，如 `1.png` 对应 `etis-001`。每行保存 sample_id、image_path、mask_path，联调清单另有 split 列。
 
 | 清单 | 样本数 | 用途 |
 | --- | ---: | --- |
@@ -30,7 +37,7 @@ python -m pip install "numpy>=1.24" "Pillow>=9.1"
 ## 复现与检查
 
 ```bash
-python scripts/make_splits.py --root ../etis-data --seed 42 --output ../etis-check
+python scripts/make_splits.py --seed 42 --output ../etis-check
 git diff --no-index configs/splits ../etis-check
 ```
 
@@ -41,7 +48,7 @@ git diff --no-index configs/splits ../etis-check
 若获得可信的序列映射，准备带表头 `sample_id,sequence_id` 的 CSV，每个样本恰好一行。先在独立目录生成新版本。
 
 ```bash
-python scripts/make_splits.py --root ../etis-data --sequence-map ../sequences.csv --output ../etis-grouped
+python scripts/make_splits.py --sequence-map ../sequences.csv --output ../etis-grouped
 ```
 
 分组模式先打乱序列，再按组大小降序稳定排序，整组分配并为每个集合保留至少一组。实际比例可能变化，清单增加 sequence_id。采用新划分时需统一替换清单、重新训练并重新评测。
@@ -52,7 +59,7 @@ python scripts/make_splits.py --root ../etis-data --sequence-map ../sequences.cs
 from src.data.dataset import ETISDataset
 from src.data.preprocess import MODEL_SIZE, mask_bbox, prepare_input, scale_bbox
 
-samples = ETISDataset("../etis-data", "configs/splits/smoke.csv")
+samples = ETISDataset(manifest="configs/splits/smoke.csv")
 for sample in samples:
     box = mask_bbox(sample.mask)
     model_box = scale_bbox(box, sample.original_size)

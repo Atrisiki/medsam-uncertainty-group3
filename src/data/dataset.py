@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 
+DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "data" / "ETIS-LaribPolypDB"
 IMAGE_EXTENSIONS = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff"}
 MANIFEST_COLUMNS = ("sample_id", "image_path", "mask_path")
 
@@ -132,7 +133,9 @@ def load_sample(dataset_root: Path, record: SampleRecord) -> Sample:
 class ETISDataset:
     """Indexable loader with original-resolution arrays suitable for DataLoader."""
 
-    def __init__(self, dataset_root: Path, manifest: Path):
+    def __init__(self, dataset_root: Path = DEFAULT_ROOT, manifest: Path = None):
+        if manifest is None:
+            raise TypeError("Specify a split with manifest=...")
         self.dataset_root = Path(dataset_root).resolve()
         self.records = read_manifest(Path(manifest))
 
