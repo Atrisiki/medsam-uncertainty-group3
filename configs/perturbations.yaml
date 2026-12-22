@@ -1,0 +1,18 @@
+# Perturb the original image in pixel coordinates and intensity units [0, 255].
+seed: 42
+enabled_severities: [medium]
+conditions:
+  clean: {}
+  gaussian_artifact:
+    medium:
+      sigma: 15.0
+      amplitude: 80.0
+      radius_sigma: 3.0  # mask and added signal both end at distance <= 3 * sigma
+  contrast:
+    medium:
+      factor: 0.5
+      offset: 20.0
+  gaussian_blur:
+    medium:
+      sigma: 3.0
+      kernel_size: 7
