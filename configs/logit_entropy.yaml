@@ -1,0 +1,7 @@
+# 权重、阈值、设备和精度统一由 configs/experiment.yaml 提供。
+method_id: logit_entropy
+num_forward_passes: 1
+prompt: base_bbox
+activation: sigmoid
+uncertainty: binary_entropy
+log_base: e
