@@ -1,0 +1,7 @@
+# 总种子、seed42 权重、两次判定共用的阈值、设备和精度由 experiment.yaml 提供。
+method_id: prompt_voting
+coordinate_system: xyxy_1024
+num_prompts: 10
+center_jitter_px: 16
+size_jitter_fraction: 0.08
+reuse_image_embedding: true
