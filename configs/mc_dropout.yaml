@@ -1,0 +1,6 @@
+method_id: mc_dropout
+dropout_location: mask_decoder.image_embeddings
+dropout_rate: 0.1
+num_samples: 10
+reuse_image_embedding: true
+uncertainty: population_variance
