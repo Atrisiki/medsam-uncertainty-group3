@@ -1,12 +1,26 @@
 # E · ETIS 解码器微调与三模型集成
 
-**交付状态**　当前提交包含训练、导出和推理实现。正式训练尚未执行，三个文件尚未生成，`results/training/validation_dice.csv` 只有表头。CPU 测试使用合成样本和小模型，不能作为 ETIS 结果。下表为运行后的相对位置，尚无可发布的下载地址。
+**2026-12-24 训练结果**　使用提交 `51ece17`、真值框提示和同一组 137 张训练图，三个种子各独立训练 10 轮。下表为 30 张验证图的逐图平均 Dice，未使用测试集选权重。逐轮记录见 [validation_dice.csv](../results/training/validation_dice.csv)。单模型方法固定用 seed42，集成使用表中全部成员。
+
+训练服务器上，训练账号的 `RUN=/data/$USER/20261224-2113_medsam_etis_s42-44_51ece17`。下表路径相对该目录。其他成员请使用训练账号的共享目录路径，或向 E 取得这三个文件后按 SHA-256 校验。文件仅保存在仓库外，访问需要服务器目录权限。
 
 | 成员 | 运行目录下的完整 state_dict | 最佳轮次 | 验证 Dice | SHA-256 |
 | --- | --- | --- | --- | --- |
-| seed42 | `checkpoints/medsam_etis_seed42.pth` | 待训练 | 待训练 | 待生成 |
-| seed43 | `checkpoints/medsam_etis_seed43.pth` | 待训练 | 待训练 | 待生成 |
-| seed44 | `checkpoints/medsam_etis_seed44.pth` | 待训练 | 待训练 | 待生成 |
+| seed42 | `checkpoints/medsam_etis_seed42.pth` | 9 | 0.94391081 | `e7f77a3be7de54fd99f63d2602916209830350c247130e80cdc526d4aea1f4ff` |
+| seed43 | `checkpoints/medsam_etis_seed43.pth` | 9 | 0.94364529 | `5ccafcd7409383c02ae552b27e49c86cb97a65f7ad1bdd82ead0ed1c28191592` |
+| seed44 | `checkpoints/medsam_etis_seed44.pth` | 7 | 0.94383029 | `fe631b879a22a173def4e0700f121ad1c1100d7a7f89515f40f272d0b3d7f9fd` |
+
+**复核结果**　从磁盘严格加载三份完整权重，分别复算 30 张验证图，结果与 CSV 最佳行一致。与初始权重逐张量比对，每个成员均只有 `mask_decoder` 下的 114 个张量发生变化。联调使用 A 的三张干净图，检查原图输出尺寸、均值、总体方差及前景阈值均通过。下表为成员间逐像素概率差绝对值的最大值，仅用于检查成员输出是否有差异。
+
+| 样本 | 42 与 43 | 42 与 44 | 43 与 44 |
+| --- | ---: | ---: | ---: |
+| etis-049 | 0.815487 | 0.999484 | 0.996223 |
+| etis-147 | 0.879416 | 0.904055 | 0.828462 |
+| etis-022 | 0.930193 | 0.997745 | 0.982650 |
+
+**运行环境**　单张 NVIDIA RTX PRO 6000 Blackwell Server Edition（物理卡 5），Python 3.9.23、PyTorch 2.7.1+cu128、torchvision 0.22.1+cu128、segment-anything 1.0、NumPy 1.23.5、Pillow 10.3.0、PyYAML 6.0.3。训练配置仅调整本机输入路径。A、C 文件按下方版本放在单独目录，通过 PYTHONPATH 加载。
+
+**输入校验**　本次从 [MedSAM 权重镜像](https://huggingface.co/maregu2023/medsam-2d/tree/8c202e4c85e217b896003461ff2a53efb284b311) 取得原格式文件，MD5 与作者发布值一致，SHA-256 为 `34b34b78c1d18cb8c6bf84cf9c00e135d6d6c965699f3c0e31ef1bc9dcb5be74`。从 [ETIS PNG 镜像](https://github.com/nethum529/what_to_freeze/tree/4c5329fbf88415f276c7fddcb3d0b45a86d86428/data/ETIS-LaribPolypDB) 取得的 392 个文件通过了 A 的内容哈希和 196 对样本检查。
 
 ## 依赖和输入
 
