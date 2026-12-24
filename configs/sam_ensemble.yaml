@@ -1,0 +1,6 @@
+method_id: sam_ensemble
+members: [seed42, seed43, seed44]
+loading: all_resident
+reuse_image_embedding: false
+aggregation: mean_probability
+uncertainty: population_variance

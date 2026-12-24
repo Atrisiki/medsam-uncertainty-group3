@@ -1,0 +1,16 @@
+# E · 训练使用干净图和 A 的真值框，评测配置由 I 提供。
+base_checkpoint: ~/models/segmenters/medsam_vit_b.pth
+base_md5: 3bb6db55bd0c9ca30b61248bca72f8d6
+data_root: ~/datasets/ETIS-LaribPolypDB
+train_csv: configs/splits/train.csv
+val_csv: configs/splits/val.csv
+seeds: [42, 43, 44]
+frozen: [image_encoder, prompt_encoder]
+trainable: mask_decoder
+optimizer: AdamW
+learning_rate: 0.0001
+weight_decay: 0.01
+batch_size: 1
+epochs: 10
+validation_threshold: 0.5
+device: cuda:0
