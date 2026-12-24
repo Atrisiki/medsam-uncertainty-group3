@@ -1,0 +1,31 @@
+# H · 由 configs/experiment.yaml 引用。预测阈值沿用推理端总配置。
+pixel_scope: all_original_pixels
+
+segece:
+  confidence: predicted_class
+  n_bins: 10
+  binning: equal_width_left_closed_last_inclusive
+  weight: pixel_fraction
+
+pixel_auroc:
+  positive: prediction_error
+  score: raw_uncertainty
+  higher_is_riskier: true
+  tie_credit: 0.5
+  single_class: nan_with_reason
+
+# 只用于热力图和区域统计。按理论上限缩放，常量图也沿用相同公式。
+normalization:
+  range: [0.0, 1.0]
+  divisors:
+    logit_entropy: ln2
+    mc_dropout: 0.25
+    sam_ensemble: 0.25
+    prompt_voting: ln2
+
+aggregation:
+  unit: image
+  group_by: [method, condition, severity]
+  reduction: mean_valid_per_metric
+  report_counts: [total, valid, missing]
+  all_missing: nan
